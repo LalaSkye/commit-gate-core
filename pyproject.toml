@@ -27,7 +27,8 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+ed25519 = ["cryptography>=41"]
+dev = ["pytest>=8.0", "cryptography>=41"]
 
 [project.urls]
 Homepage = "https://github.com/LalaSkye/commit-gate-core"

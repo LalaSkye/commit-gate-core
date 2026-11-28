@@ -15,6 +15,8 @@ from .gate import (
     SignatureVerifier,
     SystemClock,
 )
+from .ed25519 import Ed25519Verifier
+from .sqlite_ledger import SQLiteNonceLedger
 from .hmac_mac import HmacSha256Verifier
 
 __version__ = "0.2.0"
@@ -26,6 +28,8 @@ __all__ = [
     "Clock",
     "CommitGate",
     "GateResult",
+    "Ed25519Verifier",
+    "SQLiteNonceLedger",
     "HmacSha256Verifier",
     "NonceLedger",
     "SIGNED_FIELDS",
