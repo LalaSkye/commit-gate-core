@@ -1,5 +1,8 @@
 """Public gate checks for pinned Ed25519 approvals and a shared SQLite ledger."""
 
+import os
+import sqlite3
+from contextlib import closing
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from multiprocessing import get_context
@@ -53,26 +56,64 @@ def test_refusal_leaves_nonce_available(tmp_path, approval, case):
         payload = b"changed"
         expected = "DENY:PAYLOAD_HASH_MISMATCH"
     path = tmp_path / "ledger.db"
+    SQLiteNonceLedger.create(path)
     assert authorize(path, offered, key, payload) == expected
     assert authorize(path, record, public) == "AUTHORIZED"
+
+
+def init_worker(barrier):
+    global worker_barrier
+    worker_barrier = barrier
+
+
+def ready_worker(path, record, public):
+    worker_barrier.wait(timeout=20)
+    return os.getpid(), authorize(path, record, public)
 
 
 def test_two_workers_and_restart(tmp_path, approval):
     path = tmp_path / "ledger.db"
     context = get_context("spawn")
-    with ProcessPoolExecutor(2, mp_context=context) as pool:
-        attempts = [pool.submit(authorize, path, *approval) for _ in range(2)]
-        assert sorted(f.result() for f in attempts) == ["AUTHORIZED", "DENY:NONCE_REPLAYED"]
+    SQLiteNonceLedger.create(path)
+    barrier = context.Barrier(2)
+    with ProcessPoolExecutor(2, mp_context=context, initializer=init_worker, initargs=(barrier,)) as pool:
+        attempts = [pool.submit(ready_worker, path, *approval) for _ in range(2)]
+        results = [attempt.result(timeout=30) for attempt in attempts]
+        assert len({pid for pid, _ in results}) == 2
+        assert sorted(code for _, code in results) == ["AUTHORIZED", "DENY:NONCE_REPLAYED"]
     with ProcessPoolExecutor(1, mp_context=context) as fresh:
         assert fresh.submit(authorize, path, *approval).result() == "DENY:NONCE_REPLAYED"
 
 
 def test_rollback_ownership_and_audit_failure(tmp_path, approval):
     path = tmp_path / "ledger.db"
-    ledger = SQLiteNonceLedger(path)
+    ledger = SQLiteNonceLedger.create(path)
     assert ledger.consume("other", "owner")
     ledger.rollback("other", "stranger")
     assert ledger.contains("other")
     audit = RecordingAuditSink(fail_on="GATE_AUTHORIZED")
     assert authorize(path, *approval, audit=audit).startswith("DENY:AUTH_AUDIT_FAILED:")
     assert authorize(path, *approval) == "AUTHORIZED"
+
+def test_missing_file_fails_closed(tmp_path):
+    path = tmp_path / "missing.db"
+    with pytest.raises(sqlite3.OperationalError):
+        SQLiteNonceLedger(path)
+    assert not path.exists()
+
+
+def test_missing_table_fails_closed(tmp_path):
+    path = tmp_path / "empty.db"
+    path.touch()
+    with pytest.raises(sqlite3.OperationalError, match="no such table"):
+        SQLiteNonceLedger(path)
+    with closing(sqlite3.connect(path)) as connection:
+        assert connection.execute("SELECT name FROM sqlite_master").fetchall() == []
+
+
+def test_provisioning_cannot_reset_spent_nonce(tmp_path):
+    path = tmp_path / "ledger.db"
+    assert SQLiteNonceLedger.create(path).consume("once", "owner")
+    with pytest.raises(FileExistsError):
+        SQLiteNonceLedger.create(path)
+    assert SQLiteNonceLedger(path).contains("once")

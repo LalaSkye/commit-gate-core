@@ -7,15 +7,30 @@ from pathlib import Path
 
 class SQLiteNonceLedger:
     def __init__(self, path: str | Path) -> None:
+        database = self._database_path(path)
+        self._uri = database.as_uri() + "?mode=rw"
+        with closing(sqlite3.connect(self._uri, uri=True)) as connection:
+            connection.execute("SELECT nonce, decision_id FROM spent_nonces LIMIT 0")
+
+    @staticmethod
+    def _database_path(path: str | Path) -> Path:
         if str(path) in ("", ":memory:"):
             raise ValueError("A persistent database path is required")
-        database = Path(path).resolve()
-        self._uri = database.as_uri() + "?mode=rw"
-        with closing(sqlite3.connect(database)) as connection:
+        return Path(path).resolve()
+
+    @classmethod
+    def create(cls, path: str | Path) -> "SQLiteNonceLedger":
+        """Provision a new ledger once. An existing path is never reinitialised."""
+        database = cls._database_path(path)
+        with database.open("xb"):
+            pass
+        with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
             connection.execute(
-                "CREATE TABLE IF NOT EXISTS spent_nonces "
+                "CREATE TABLE spent_nonces "
                 "(nonce TEXT PRIMARY KEY NOT NULL, decision_id TEXT NOT NULL)"
             )
+
+        return cls(database)
 
     def contains(self, nonce: str) -> bool:
         with closing(sqlite3.connect(self._uri, uri=True)) as connection:
