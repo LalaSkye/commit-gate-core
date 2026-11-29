@@ -10,6 +10,11 @@ Record two SHAs in your receipt:
 
 Keep the guide permalink open while you test the pinned commit in a separate checkout.
 
+**Two distinct evidence paths:** Sections 1–3 below preserve the earlier 12-test
+baseline at `610d155`. For the later Ed25519 and SQLite nonce-ledger changes,
+see [Issue #33 reproduction](#issue-33-reproduction) at the separately pinned
+commit. Neither path tests the historical Latest release `v0.1.1`.
+
 ## At a glance
 
 | Step | What to do |
@@ -145,3 +150,68 @@ A pass records the outcome of the two documented test files at the pinned commit
 - An **independent reproduction** is a run of the same pinned commit by an outside reviewer in their own environment, with their own receipt.
 
 If that’s you, thank you. Your receipt is the evidence.
+
+
+## Issue #33 reproduction
+
+**Tested commit:** `658e9337ea358cb15e7648f57a896d7c4f1189b8`
+
+**Scope:** Unreleased authorise-only v0.2.0 prepare, including optional Ed25519
+verification and the explicitly provisioned SQLite nonce ledger. Preserve the
+earlier baseline above; do not substitute this SHA into its receipt.
+
+Evidence: the [maintainer report](https://github.com/LalaSkye/commit-gate-core/issues/33#issuecomment-7243519131)
+records 75 passed on Python 3.12.14. The [independent reviewer report](https://github.com/LalaSkye/commit-gate-core/issues/33#issuecomment-7253365818)
+by Teamthy (Olusanya Timothy) records 12 baseline tests passed, 9 issue #33
+tests passed, and 75 tests passed in the full suite on each of Python 3.11.18
+and 3.13.18 (Ubuntu 24.04, pytest 9.2.0, cryptography 50.0.2).
+The full-suite total includes the targeted tests; do not sum the three counts.
+The reviewer also reports a separate eight-process test with exactly one
+authorisation. This extra test is not part of the commands below.
+
+### Linux reproduction instructions
+
+Requires Git, Python 3.11 or newer with venv, and access to GitHub and the
+package index. The pinned [pyproject.toml](https://github.com/LalaSkye/commit-gate-core/blob/658e9337ea358cb15e7648f57a896d7c4f1189b8/pyproject.toml)
+defines the `dev` extra (pytest and cryptography). These instructions are
+prepared from the pinned configuration and reviewer report; this exact
+documentation revision has not yet been rerun. Other platforms are not
+established by the cited issue #33 reports.
+
+```bash
+set -eu
+target=658e9337ea358cb15e7648f57a896d7c4f1189b8
+test_root="$(mktemp -d)"
+git clone --no-checkout https://github.com/LalaSkye/commit-gate-core.git "$test_root/repo"
+git -C "$test_root/repo" fetch origin "$target"
+git -C "$test_root/repo" checkout --detach "$target"
+test "$(git -C "$test_root/repo" rev-parse HEAD)" = "$target"
+test -z "$(git -C "$test_root/repo" status --porcelain)"
+git -C "$test_root/repo" rev-parse HEAD
+python3 -m venv "$test_root/venv"
+. "$test_root/venv/bin/activate"
+cd "$test_root/repo"
+python --version
+python -m pip --version
+python -m pip install -e '.[dev]'
+python -m pip show pytest cryptography
+python -m pytest tests/test_authorize.py tests/test_beau_failure_classes.py -q
+python -m pytest tests/test_issue_33.py -v
+python -m pytest -q
+```
+
+Reference counts are 12, 9, and 75 respectively, not guaranteed results on a
+different environment. Record the guide revision and tested SHA separately,
+OS, Python/pip/pytest/cryptography versions, exact commands, each test total,
+and any errors or mismatch. If setup fails, report the actual failing step.
+
+### Claim boundary
+
+Signature verification does not establish current authority by itself.
+One-use across workers and restart depends on sharing the same intact,
+explicitly provisioned ledger. Ordinary startup refuses missing files or
+tables; different or recreated files do not share spent nonces. Uncertain
+audit-write outcomes were not tested by the cited reviewer and are outside
+the demonstrated safe-retry guarantee. No claim of production readiness,
+compliance, certification, external consequence prevention or universal
+enforcement. Issue #33 remains open.
