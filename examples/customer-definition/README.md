@@ -1,0 +1,60 @@
+# Customer definition approval — worked example
+
+This synthetic example shows why an approval must stay tied to the definition
+and evidence used to produce a count. Sales v1 and Finance v1 each count 10,000
+synthetic people, but they count different people. The approval payload carries
+the definition ID, version and owner; evidence ID and dataset fingerprint; the
+recounted total; and the selected people.
+
+## Run
+
+From a clean checkout of the full commit SHA supplied with this handover, run
+this one command from the repository root:
+
+```bash
+python3 examples/customer-definition/run.py
+```
+
+Requirements: Python 3.11 or later and Linux. The example and its six
+`unittest` checks use only the Python standard library. It makes no network
+calls and writes no files. macOS and Windows are untested.
+
+## Expected result
+
+The command runs six checks, then prints a JSON summary. Expected observations:
+
+- dataset recount: 20,000 synthetic rows;
+- Sales v1: 10,000 people;
+- Finance v1: 10,000 people;
+- Sales and Finance have different member fingerprints;
+- each definition's own approval returns `AUTHORIZED`;
+- reusing the Sales approval for the Finance payload returns
+  `DENY:PAYLOAD_HASH_MISMATCH`;
+- changing the definition version, owner, evidence ID or selected people makes
+  the existing approval fail to match.
+
+## Fingerprint boundary
+
+Dataset and payload fingerprints use SHA-256 over canonical JSON bytes for this
+fixture's restricted input domain: printable ASCII strings and keys, booleans,
+arrays, objects and safe integers. For that domain, the emitted bytes follow
+RFC 8785. This code deliberately rejects other value types; it is not a
+general-purpose RFC 8785 implementation.
+
+## What this demonstrates
+
+The example calls Commit Gate Core's authorisation path with a payload hash
+that binds the decision to its complete synthetic count evidence. A matching
+payload can be authorised; a changed payload cannot borrow that approval.
+The example uses a fixed clock, in-memory nonce ledger, in-memory audit sink
+and a synthetic HMAC key. It returns an authorisation result only; it performs
+no external action.
+
+## Claim boundary
+
+This is a local synthetic demonstration. It does not establish that any real
+customer count is correct, that a business definition is legitimate, that
+evidence is truthful or complete, or that any deployed system is production
+ready. The HMAC key is a test fixture, not a production secret or public-key
+signature. The example demonstrates payload binding, not independent
+identity, data provenance, or downstream enforcement.
