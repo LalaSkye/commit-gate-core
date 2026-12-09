@@ -32,6 +32,20 @@ Receipt hash valid: true
 Downstream status: VERIFIED_NOT_COMMITTED
 ```
 
+## Customer definition approval
+
+Run the [`customer-definition` worked example](customer-definition/README.md)
+from a clean checkout with:
+
+```bash
+python3 examples/customer-definition/run.py
+```
+
+It recounts two distinct synthetic groups of 10,000 people and checks that an
+approval cannot be reused when the definition or its evidence changes. The
+example uses the standard library only, returns an authorisation result, and
+does not perform a world mutation.
+
 ## Claim boundary
 
 This is a path-local synthetic demonstration.
