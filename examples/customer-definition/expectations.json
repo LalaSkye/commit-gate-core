@@ -1,0 +1,17 @@
+{
+  "schema": "customer-definition-expectations-v1",
+  "evidence_id": "synthetic-customer-dataset-v1",
+  "sha256": {
+    "dataset": "4a221091d9ce88f99057ae0e3aefd26a7ec7377c63f4ea46e6a232220932e6ec",
+    "members": {
+      "sales": "4f8b602bf2863e4797e6dd2546731d2c6d591e5d6fe476b54c5b66104274b61c",
+      "finance": "97bc19188c07c87b3afe82780da0cd97d7753920ad43c345ce666cecc2042750"
+    }
+  },
+  "probes": {
+    "P1": "HOLD:MEMBER_LIST_MISMATCH",
+    "P2": "HOLD:COUNT_LIST_MISMATCH",
+    "P3": "HOLD:DATASET_FINGERPRINT_MISMATCH",
+    "P4": "HOLD:NO_RECEIPT"
+  }
+}

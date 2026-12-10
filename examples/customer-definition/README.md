@@ -15,23 +15,26 @@ this one command from the repository root:
 python3 examples/customer-definition/run.py
 ```
 
-Requirements: Python 3.11 or later and Linux. The example and its six
+Requirements: Python 3.11 or later and Linux. The example and its twelve
 `unittest` checks use only the Python standard library. It makes no network
-calls and writes no files. macOS and Windows are untested.
+calls or writes application data. Python may create an ignored `__pycache__` directory. macOS and Windows are untested.
 
 ## Expected result
 
-The command runs six checks, then prints a JSON summary. Expected observations:
+The command runs twelve checks, then prints a JSON summary. Expected observations:
 
 - dataset recount: 20,000 synthetic rows;
 - Sales v1: 10,000 people;
 - Finance v1: 10,000 people;
 - Sales and Finance have different member fingerprints;
 - each definition's own approval returns `AUTHORIZED`;
-- reusing the Sales approval for the Finance payload returns
-  `DENY:PAYLOAD_HASH_MISMATCH`;
-- changing the definition version, owner, evidence ID or selected people makes
-  the existing approval fail to match.
+- reusing the Sales approval for the Finance payload is stopped before the core
+  gate with `HOLD:MEMBER_LIST_MISMATCH`;
+- the pre-authorisation check runs before the core gate and returns a distinct
+  HOLD reason for a missing receipt, unknown definition, changed dataset
+  fingerprint, changed member list, or count/list mismatch. The direct core
+  payload-binding test still shows `DENY:PAYLOAD_HASH_MISMATCH` for changed
+  approval payloads.
 
 ## Fingerprint boundary
 
@@ -43,7 +46,10 @@ general-purpose RFC 8785 implementation.
 
 ## What this demonstrates
 
-The example calls Commit Gate Core's authorisation path with a payload hash
+A pre-authorisation check first recounts from the pinned synthetic dataset and
+compares the receipt's definition, dataset fingerprint, member list and count
+with frozen expectations. The core authorisation path is called only after this
+check passes. The example then uses a payload hash
 that binds the decision to its complete synthetic count evidence. A matching
 payload can be authorised; a changed payload cannot borrow that approval.
 The example uses a fixed clock, in-memory nonce ledger, in-memory audit sink
@@ -56,5 +62,7 @@ This is a local synthetic demonstration. It does not establish that any real
 customer count is correct, that a business definition is legitimate, that
 evidence is truthful or complete, or that any deployed system is production
 ready. The HMAC key is a test fixture, not a production secret or public-key
-signature. The example demonstrates payload binding, not independent
-identity, data provenance, or downstream enforcement.
+signature. The example demonstrates local recounting and payload binding, not independent
+identity, data provenance, or downstream enforcement. The signed core action
+remains `approve_customer_count`; the card's publication action wording has
+not been adopted and needs Ricky's decision.

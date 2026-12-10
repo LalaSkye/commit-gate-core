@@ -251,6 +251,109 @@ def authorize_record(
     )
 
 
+@dataclass(frozen=True)
+class PreauthorizationResult:
+    authorized: bool
+    code: str
+
+
+def load_frozen_expectations() -> dict[str, Any]:
+    return json.loads(
+        (Path(__file__).resolve().parent / "expectations.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+
+def preauthorize_receipt(
+    rows: list[dict[str, Any]],
+    declared_definition_key: str,
+    receipt_payload: bytes,
+    expectations: dict[str, Any] | None = None,
+) -> PreauthorizationResult:
+    """Check receipt evidence before asking the core authorizer."""
+    if not receipt_payload:
+        return PreauthorizationResult(False, "HOLD:NO_RECEIPT")
+    try:
+        receipt = json.loads(receipt_payload)
+        if canonical_fixture_bytes(receipt) != receipt_payload:
+            return PreauthorizationResult(False, "HOLD:NO_RECEIPT")
+    except (TypeError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return PreauthorizationResult(False, "HOLD:NO_RECEIPT")
+    if (
+        not isinstance(receipt, dict)
+        or not receipt
+        or receipt.get("schema") != "customer-count-approval-v1"
+    ):
+        return PreauthorizationResult(False, "HOLD:NO_RECEIPT")
+
+    definition = DEFINITIONS.get(declared_definition_key)
+    if definition is None:
+        return PreauthorizationResult(False, "HOLD:UNKNOWN_DEFINITION")
+    expected = expectations if expectations is not None else load_frozen_expectations()
+    expected_definition = {
+        "definition_id": definition["definition_id"],
+        "version": definition["version"],
+        "owner": definition["owner"],
+    }
+    if receipt.get("definition") != expected_definition:
+        return PreauthorizationResult(False, "HOLD:UNKNOWN_DEFINITION")
+
+    actual_dataset_fingerprint = sha256_fingerprint(rows)
+    expected_dataset_fingerprint = "sha256:" + expected["sha256"]["dataset"]
+    evidence = receipt.get("evidence")
+    if (
+        not isinstance(evidence, dict)
+        or evidence.get("evidence_id") != expected.get("evidence_id")
+        or evidence.get("dataset_fingerprint") != actual_dataset_fingerprint
+        or actual_dataset_fingerprint != expected_dataset_fingerprint
+    ):
+        return PreauthorizationResult(False, "HOLD:DATASET_FINGERPRINT_MISMATCH")
+
+    recomputed_ids = sorted(
+        row["customer_id"]
+        for row in rows
+        if row[definition["eligibility_field"]]
+    )
+    supplied_ids = receipt.get("selected_customer_ids")
+    supplied_count = receipt.get("count")
+    if (
+        not isinstance(supplied_ids, list)
+        or isinstance(supplied_count, bool)
+        or not isinstance(supplied_count, int)
+        or supplied_count != len(supplied_ids)
+        or supplied_count != len(recomputed_ids)
+    ):
+        return PreauthorizationResult(False, "HOLD:COUNT_LIST_MISMATCH")
+
+    expected_members_fingerprint = (
+        "sha256:" + expected["sha256"]["members"][declared_definition_key]
+    )
+    if (
+        supplied_ids != recomputed_ids
+        or sha256_fingerprint(supplied_ids) != expected_members_fingerprint
+    ):
+        return PreauthorizationResult(False, "HOLD:MEMBER_LIST_MISMATCH")
+
+    return PreauthorizationResult(True, "PRECHECK:PASS")
+
+
+def authorize_after_precheck(
+    rows: list[dict[str, Any]],
+    declared_definition_key: str,
+    receipt_payload: bytes,
+    core_gate: Any,
+    expectations: dict[str, Any] | None = None,
+) -> Any:
+    """Call the core gate only after the pinned recount has passed."""
+    checked = preauthorize_receipt(
+        rows, declared_definition_key, receipt_payload, expectations
+    )
+    if not checked.authorized:
+        return checked
+    return core_gate()
+
+
 def create_summary() -> dict[str, Any]:
     rows = make_synthetic_dataset()
     outputs: dict[str, tuple[bytes, dict[str, Any]]] = {
@@ -270,11 +373,16 @@ def create_summary() -> dict[str, Any]:
         )
         if name == "sales":
             sales_decision = decision
-        result = authorize_record(
-            example,
-            decision,
+        result = authorize_after_precheck(
+            rows,
+            name,
             payload,
-            definition_id=receipt["definition"]["definition_id"],
+            lambda: authorize_record(
+                example,
+                decision,
+                payload,
+                definition_id=receipt["definition"]["definition_id"],
+            ),
         )
         result_rows.append(
             {
@@ -290,11 +398,28 @@ def create_summary() -> dict[str, Any]:
     sales_receipt = outputs["sales"][1]
     finance_payload = outputs["finance"][0]
     assert sales_decision is not None
-    cross_definition = authorize_record(
-        make_example_run(),
-        sales_decision,
-        finance_payload,
-        definition_id=sales_receipt["definition"]["definition_id"],
+    finance_receipt = outputs["finance"][1]
+    sales_definition = DEFINITIONS["sales"]
+    mislabelled_finance_payload = canonical_fixture_bytes(
+        {
+            **finance_receipt,
+            "definition": {
+                "definition_id": sales_definition["definition_id"],
+                "version": sales_definition["version"],
+                "owner": sales_definition["owner"],
+            },
+        }
+    )
+    cross_definition = authorize_after_precheck(
+        rows,
+        "sales",
+        mislabelled_finance_payload,
+        lambda: authorize_record(
+            make_example_run(),
+            sales_decision,
+            mislabelled_finance_payload,
+            definition_id=sales_receipt["definition"]["definition_id"],
+        ),
     )
 
     return {

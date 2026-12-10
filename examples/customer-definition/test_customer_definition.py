@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import copy
 import unittest
+from unittest.mock import Mock
 
 from run import (
     DEFINITIONS,
+    authorize_after_precheck,
     authorize_payload,
+    load_frozen_expectations,
     authorize_record,
     build_approval_payload,
     canonical_fixture_bytes,
@@ -20,6 +23,7 @@ class CustomerDefinitionExampleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.rows = make_synthetic_dataset()
+        cls.expectations = load_frozen_expectations()
         cls.sales_payload, cls.sales_receipt = build_approval_payload(
             cls.rows, DEFINITIONS["sales"]
         )
@@ -132,6 +136,77 @@ class CustomerDefinitionExampleTests(unittest.TestCase):
                 )
                 self.assertFalse(result.authorized)
                 self.assertEqual(result.code, "DENY:PAYLOAD_HASH_MISMATCH")
+
+
+    def test_p1_finance_members_under_sales_label_holds_before_core(self) -> None:
+        altered = copy.deepcopy(self.sales_receipt)
+        altered["selected_customer_ids"] = self.finance_receipt["selected_customer_ids"]
+        core_gate = Mock()
+        result = authorize_after_precheck(
+            self.rows,
+            "sales",
+            canonical_fixture_bytes(altered),
+            core_gate,
+            self.expectations,
+        )
+        self.assertEqual(result.code, self.expectations["probes"]["P1"])
+        core_gate.assert_not_called()
+
+    def test_p2_count_list_mismatch_holds_before_core(self) -> None:
+        altered = copy.deepcopy(self.sales_receipt)
+        altered["selected_customer_ids"] = altered["selected_customer_ids"][:-1]
+        core_gate = Mock()
+        result = authorize_after_precheck(
+            self.rows,
+            "sales",
+            canonical_fixture_bytes(altered),
+            core_gate,
+            self.expectations,
+        )
+        self.assertEqual(result.code, self.expectations["probes"]["P2"])
+        core_gate.assert_not_called()
+
+    def test_p3_wrong_dataset_fingerprint_holds_before_core(self) -> None:
+        altered = copy.deepcopy(self.sales_receipt)
+        altered["evidence"]["dataset_fingerprint"] = "sha256:" + "0" * 64
+        core_gate = Mock()
+        result = authorize_after_precheck(
+            self.rows,
+            "sales",
+            canonical_fixture_bytes(altered),
+            core_gate,
+            self.expectations,
+        )
+        self.assertEqual(result.code, self.expectations["probes"]["P3"])
+        core_gate.assert_not_called()
+
+    def test_p4_empty_receipt_holds_before_core(self) -> None:
+        core_gate = Mock()
+        result = authorize_after_precheck(
+            self.rows, "sales", b"", core_gate, self.expectations
+        )
+        self.assertEqual(result.code, self.expectations["probes"]["P4"])
+        core_gate.assert_not_called()
+
+    def test_unknown_definition_holds_before_core(self) -> None:
+        core_gate = Mock()
+        result = authorize_after_precheck(
+            self.rows,
+            "marketing",
+            self.sales_payload,
+            core_gate,
+            self.expectations,
+        )
+        self.assertEqual(result.code, "HOLD:UNKNOWN_DEFINITION")
+        core_gate.assert_not_called()
+
+    def test_valid_receipt_reaches_core_once(self) -> None:
+        core_gate = Mock(return_value="CORE:AUTHORIZED")
+        result = authorize_after_precheck(
+            self.rows, "sales", self.sales_payload, core_gate, self.expectations
+        )
+        self.assertEqual(result, "CORE:AUTHORIZED")
+        core_gate.assert_called_once_with()
 
 
 if __name__ == "__main__":

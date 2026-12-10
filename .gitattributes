@@ -1,0 +1,3 @@
+/examples/customer-definition/*.py text eol=lf
+/examples/customer-definition/*.md text eol=lf
+/examples/customer-definition/*.json text eol=lf
