@@ -24,7 +24,9 @@ It does not apply the payload. `mutation_callback` is never invoked.
 `authorize`. A `commit_hash` with no payload is refused
 (`DENY:COMMIT_HASH_ONLY_FORBIDDEN`).
 
-Ed25519 is specified for a later extra. It is not implemented in this tree.
+Unreleased `main` supports optional Ed25519 verification via the `ed25519`
+extra. One-use approvals across workers and restarts require all workers to
+use the same intact, explicitly provisioned SQLite nonce ledger.
 
 ## Try it
 
@@ -69,7 +71,8 @@ This object does not claim:
 - path-universal enforcement
 - crash-safe durable nonces, or atomic PREPARED+nonce persistence
 - that consequence cannot occur outside this process
-- that Ed25519 is implemented
+- one-use across separate or recreated ledgers, or safe retry when the outcome
+  of an audit write is uncertain
 - certificates or algorithm agility
 - that the lab MAC is a signature
 - that the separate `start-here` demonstration repository is this kernel
