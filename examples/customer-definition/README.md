@@ -66,3 +66,7 @@ signature. The example demonstrates local recounting and payload binding, not in
 identity, data provenance, or downstream enforcement. The signed core action
 remains `approve_customer_count`; the card's publication action wording has
 not been adopted and needs Ricky's decision.
+
+## Acknowledgements
+
+Thank you to [Olusanya Timothy](https://github.com/Teamthy) for reviewing the customer-definition example at `740dcda`, rerunning its checks and testing changes to the frozen expectations, rule identity and approval replay after restart.
