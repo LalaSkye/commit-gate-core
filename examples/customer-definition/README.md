@@ -69,4 +69,4 @@ not been adopted and needs Ricky's decision.
 
 ## Acknowledgements
 
-Thank you to [Olusanya Timothy](https://github.com/Teamthy) for reviewing the customer-definition example at `740dcda`, rerunning its checks and testing changes to the frozen expectations, rule identity and approval replay after restart.
+Thank you to Olusanya Timothy ([Teamthy on GitHub](https://github.com/Teamthy)) for reviewing the customer-definition example at commit `740dcda`. He reran the example’s 12 checks and tested three cases: changing the data and its expected results together, changing the rule while keeping the `sales-customer` definition at `v1`, and reusing an approval after a restart.
