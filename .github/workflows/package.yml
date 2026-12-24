@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install build tools
-        run: python -m pip install --upgrade build pytest
+        run: python -m pip install --upgrade build -r requirements-dev.txt
 
       - name: Run repository tests
         run: python -m pytest -q
